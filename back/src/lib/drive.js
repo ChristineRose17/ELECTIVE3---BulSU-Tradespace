@@ -140,6 +140,7 @@ async function uploadListingImage(file) {
   // 2. Grant public read-only access (anyone can view without signing in to Google)
   await drive.permissions.create({
     fileId,
+    supportsAllDrives: true,
     requestBody: {
       role: 'reader',
       type: 'anyone',

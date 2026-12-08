@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { getListings, getSavedListingIds, toggleSaveListing } from '../lib/api';
 import { CATS, BTN, priceText } from '../lib/listing';
+import { getListingImageUrl, hasListingImage, handleListingImageError } from '../lib/image';
 import { useAuth } from '../context/AuthContext';
 import TradeRequestModal from '../components/TradeRequestModal';
 
@@ -221,7 +222,8 @@ export default function Marketplace() {
             {freeAndSwapItems.map((item) => {
               const isItemSaved = savedIds.includes(item.id);
               const isGiveaway = item.type === 'Giveaway';
-              const hasFailedImg = failedImages[item.id] || !item.images?.[0];
+              const hasImg = hasListingImage(item);
+              const imgSrc = getListingImageUrl(item);
 
               return (
                 <div
@@ -233,13 +235,14 @@ export default function Marketplace() {
                   onKeyDown={(e) => { if (e.key === 'Enter') setQuickView(item); }}
                 >
                   <div className="strip-media-wrap">
-                    {!hasFailedImg ? (
+                    {hasImg ? (
                       <img
-                        src={item.images[0]}
+                        src={imgSrc}
                         alt={item.title}
                         className="strip-media-img"
                         loading="lazy"
-                        onError={() => handleImageError(item.id)}
+                        referrerPolicy="no-referrer"
+                        onError={handleListingImageError}
                       />
                     ) : (
                       <div className="strip-placeholder">
@@ -463,7 +466,8 @@ export default function Marketplace() {
           const conditionOrType = isPhysical ? (p.condition || 'Good') : p.type;
           const isGiveaway = p.type === 'Giveaway';
           const isSwap = p.type === 'Item Swap';
-          const hasImgError = failedImages[p.id] || !p.images?.[0];
+          const hasImg = hasListingImage(p);
+          const imgSrc = getListingImageUrl(p);
 
           return (
             <article
@@ -477,13 +481,14 @@ export default function Marketplace() {
               {/* Media column / top */}
               <div className="product-media-col">
                 <div className="product-img-wrapper">
-                  {!hasImgError ? (
+                  {hasImg ? (
                     <img
-                      src={p.images[0]}
+                      src={imgSrc}
                       alt={p.title}
                       className="product-img-element"
                       loading="lazy"
-                      onError={() => handleImageError(p.id)}
+                      referrerPolicy="no-referrer"
+                      onError={handleListingImageError}
                     />
                   ) : (
                     <div className="product-img-placeholder">
@@ -496,7 +501,7 @@ export default function Marketplace() {
                   {p.status === 'reserved' && (
                     <div
                       className="product-reserved-overlay"
-                      style={hasImgError ? { background: '#9ca3af' } : undefined}
+                      style={!hasImg ? { background: '#9ca3af' } : undefined}
                       aria-label="Item is reserved"
                     >
                       RESERVED
@@ -601,7 +606,7 @@ export default function Marketplace() {
               </button>
             </div>
             <div className="modal-body">
-              {quickView.images?.[0] && !failedImages[quickView.id] ? (
+              {hasListingImage(quickView) ? (
                 <div style={{
                   height: 240,
                   borderRadius: 12,
@@ -611,8 +616,10 @@ export default function Marketplace() {
                   position: 'relative'
                 }}>
                   <img
-                    src={quickView.images[0]}
+                    src={getListingImageUrl(quickView)}
                     alt={quickView.title}
+                    referrerPolicy="no-referrer"
+                    onError={handleListingImageError}
                     style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                   />
                   {quickView.type === 'Giveaway' && (

@@ -5,6 +5,18 @@ const verifyToken = require('../middleware/auth');
 const { createNotification } = require('../lib/notifications');
 const { cleanupListingImages } = require('../lib/drive');
 
+function sanitizeListingImages(imagesInput) {
+  const arr = Array.isArray(imagesInput)
+    ? imagesInput
+    : typeof imagesInput === 'string' && imagesInput.trim()
+    ? [imagesInput.trim()]
+    : [];
+  return arr
+    .filter((u) => typeof u === 'string' && u.trim() && !u.trim().startsWith('blob:'))
+    .map((u) => u.trim())
+    .slice(0, 1);
+}
+
 async function notifySavedUsers(listingId, actorId, type, message) {
   try {
     const saved = await prisma.savedItem.findMany({ where: { listingId } });
@@ -344,7 +356,7 @@ router.post('/', verifyToken, async (req, res, next) => {
           type:              type              || 'For Sale',
           price:             numPrice,
           status:            listingStatus,
-          images:            Array.isArray(images) ? images : [],
+          images:            sanitizeListingImages(images),
           preferredLocation: sanitizedLoc,
           sellerId:          profile.id,
         },
@@ -477,7 +489,7 @@ router.put('/:id', verifyToken, async (req, res, next) => {
           ...(description !== undefined && { description }),
           ...(type && { type }),
           ...(price !== undefined && { price: parseFloat(price) }),
-          ...(images && { images: Array.isArray(images) ? images : [] }),
+          ...(images !== undefined && { images: sanitizeListingImages(images) }),
           ...(status && { status }),
           ...(hasScheduleUpdate && { preferredLocation: sanitizedLoc }),
         },

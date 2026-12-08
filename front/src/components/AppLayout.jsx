@@ -128,7 +128,10 @@ export default function AppLayout() {
   };
 
   const isCurrent = (to) => pathname === to;
-  const onCreatePage = pathname === '/create-listing' || pathname === '/create-post';
+  const onCreatePage =
+    pathname === '/create-listing' ||
+    pathname.startsWith('/create-listing/') ||
+    pathname === '/create-post';
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
@@ -358,7 +361,7 @@ export default function AppLayout() {
           </div>
         </header>
 
-        <ErrorBoundary key={pathname}>
+        <ErrorBoundary key={onCreatePage ? '/create-listing' : pathname}>
           <Outlet />
         </ErrorBoundary>
       </main>

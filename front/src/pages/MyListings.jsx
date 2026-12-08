@@ -4,6 +4,7 @@ import { Plus, SquarePen } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { getMyListings, removeListing, setListingStatus, softRemoveListing } from '../lib/api';
 import { priceText, filterUserListings, calculateListingCounts } from '../lib/listing';
+import { getListingImageUrl, handleListingImageError } from '../lib/image';
 
 export default function MyListings() {
   const nav = useNavigate();
@@ -251,7 +252,7 @@ export default function MyListings() {
       {/* Listings Grid */}
       <div className="my-listings-grid">
         {filtered.map((p) => {
-          const coverImg = p.images?.[0] || 'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?w=600&auto=format&fit=crop&q=80';
+          const coverImg = getListingImageUrl(p);
           const isSold = p.status === 'sold';
           const isReserved = p.status === 'reserved';
           const completedReq = p.tradeRequests?.find((r) => r.status === 'completed');
@@ -259,10 +260,15 @@ export default function MyListings() {
 
           return (
             <article className="my-listing-card" key={p.id}>
-              <div
-                className="my-listing-media"
-                style={{ backgroundImage: `url('${coverImg}')` }}
-              >
+              <div className="my-listing-media">
+                <img
+                  src={coverImg}
+                  alt={p.title}
+                  className="my-listing-media-img"
+                  loading="lazy"
+                  referrerPolicy="no-referrer"
+                  onError={handleListingImageError}
+                />
                 <span className={'my-listing-status ' + (p.status || 'active')}>
                   {isSold ? 'Sold' : isReserved ? 'Reserved' : p.status === 'draft' ? 'Draft' : 'Active'}
                 </span>
@@ -365,16 +371,23 @@ export default function MyListings() {
               <button className="modal-close-btn" onClick={() => setViewItem(null)}>&times;</button>
             </div>
             <div className="modal-body">
-              {viewItem.images?.[0] && (
-                <div
-                  style={{
-                    height: 220,
-                    borderRadius: 10,
-                    background: `#e2e8f0 url('${viewItem.images[0]}') center/cover no-repeat`,
-                    marginBottom: 16
-                  }}
+              <div
+                style={{
+                  height: 220,
+                  borderRadius: 10,
+                  background: '#e2e8f0',
+                  overflow: 'hidden',
+                  marginBottom: 16
+                }}
+              >
+                <img
+                  src={getListingImageUrl(viewItem)}
+                  alt={viewItem.title}
+                  referrerPolicy="no-referrer"
+                  onError={handleListingImageError}
+                  style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
                 />
-              )}
+              </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
                 <span style={{ fontSize: 22, fontWeight: 800, color: '#8b1023' }}>
                   {priceText(viewItem.type, viewItem.price)}

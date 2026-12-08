@@ -3,10 +3,10 @@ import {
   Building2,
   MapPin,
   ShieldCheck,
-  PackageOpen,
   Clock,
 } from 'lucide-react';
 import { priceText } from '../lib/listing';
+import { getListingImageUrl, handleListingImageError } from '../lib/image';
 
 /**
  * Shared buyer-facing listing details card used on ListingDetail and
@@ -17,6 +17,7 @@ export default function ListingDetailsCard({
   sellerName,
   isSold = false,
   isReserved = false,
+  isPreview = false,
   meetupScheduleText = '',
   actions = null,
 }) {
@@ -26,24 +27,20 @@ export default function ListingDetailsCard({
     'BulSU Student';
 
   const isPhysicalGoods = listing.category !== 'Food' && listing.category !== 'Services';
+  const imageSrc = getListingImageUrl(listing, { allowBlob: isPreview });
 
   return (
     <div className="card listing-detail-card">
       {/* Left Column: Image */}
       <div>
         <div className="listing-detail-media">
-          {listing.images?.[0] ? (
-            <img
-              src={listing.images[0]}
-              alt={listing.title || 'Listing preview'}
-              className="listing-detail-img"
-            />
-          ) : (
-            <div style={{ textAlign: 'center', color: '#94a3b8' }}>
-              <PackageOpen size={48} style={{ margin: '0 auto 8px auto', display: 'block' }} />
-              <span>No image provided</span>
-            </div>
-          )}
+          <img
+            src={imageSrc}
+            alt={listing.title || 'Listing preview'}
+            className="listing-detail-img"
+            referrerPolicy="no-referrer"
+            onError={handleListingImageError}
+          />
 
           {listing.type === 'Giveaway' && (
             <span className="type-badge giveaway" style={{ top: 14, left: 14 }}>

@@ -16,6 +16,7 @@ import { useState, useEffect, useRef } from 'react';
 import { X, Calendar, Clock, MapPin, ShieldCheck, AlertCircle, CheckCircle2, Loader2, PackageOpen } from 'lucide-react';
 import { getListingAvailability, createTradeRequest, getMyRequestOnItem } from '../lib/api';
 import { priceText } from '../lib/listing';
+import { getListingImageUrl, hasListingImage, handleListingImageError } from '../lib/image';
 import { formatMeetupDateTime } from '../lib/dateTime';
 import { notifyClaimsUpdated } from '../lib/claimSeenStorage';
 
@@ -276,8 +277,14 @@ export default function TradeRequestModal({ item, user, onClose, onSuccess }) {
 
         {/* Item Summary (Maroon themed, real item data) */}
         <div className="tr-item-summary">
-          {item.images?.[0] ? (
-            <img src={item.images[0]} alt={item.title} className="tr-item-thumb" />
+          {hasListingImage(item) ? (
+            <img
+              src={getListingImageUrl(item)}
+              alt={item.title}
+              className="tr-item-thumb"
+              referrerPolicy="no-referrer"
+              onError={handleListingImageError}
+            />
           ) : (
             <div className="tr-item-thumb-placeholder">
               <PackageOpen size={24} color="#8b1023" />

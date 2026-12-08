@@ -42,6 +42,7 @@ import {
   cancelTradeRequest,
 } from '../lib/api';
 import { priceText } from '../lib/listing';
+import { getListingImageUrl, hasListingImage, handleListingImageError } from '../lib/image';
 import { formatMeetupDateTime, timeAgo } from '../lib/dateTime';
 import Avatar from '../components/Avatar';
 import CounterProposalModal from '../components/CounterProposalModal';
@@ -489,11 +490,13 @@ export default function MyClaims() {
                 {/* Card Top: Item & Status */}
                 <div className="tr-card-top">
                   <div className="tr-card-item-row">
-                    {req.listing?.images?.[0] ? (
+                    {hasListingImage(req.listing) ? (
                       <img
-                        src={req.listing.images[0]}
-                        alt=""
+                        src={getListingImageUrl(req.listing)}
+                        alt={req.listing?.title || 'Listing thumbnail'}
                         className="tr-card-item-thumb"
+                        referrerPolicy="no-referrer"
+                        onError={handleListingImageError}
                       />
                     ) : (
                       <div className="tr-card-item-placeholder">
