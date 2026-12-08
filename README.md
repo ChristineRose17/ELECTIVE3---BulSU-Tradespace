@@ -1,115 +1,59 @@
 # BulSU TradeSpace
 
-BulSU TradeSpace is a campus marketplace application built with an Express/Prisma backend and a React/Vite frontend.
+BulSU TradeSpace is a campus marketplace web app built for Bulacan State University students (currently set up for Meneses Campus). Students can sign up with their email, post items for sale, swap, or giveaway, offer campus services, and schedule on-campus meetups with other students.
 
----
+Made for ELECTIVE3 by [names].
 
-## 📋 Prerequisites
+## Tech Stack
 
-- [Node.js](https://nodejs.org/) v18 or later
-- A [Supabase](https://supabase.com/) project (free tier works)
-- A Google Cloud project with OAuth 2.0 credentials for Google Drive (for image uploads)
+- Frontend: React, Vite, React Router, and Lucide icons
+- Backend: Node.js, Express, and Prisma ORM
+- Database and Auth: Supabase (PostgreSQL + Supabase Auth with email OTP)
+- Image Storage: Google Drive API (via OAuth `token.json`)
 
----
+## Project Structure
 
-## ⚙️ Environment Setup
+The repo is split into two main folders plus a couple of root helper files:
 
-**This repo does not include `.env` files** — you must create them yourself from the examples.
+- `front/` holds the React + Vite client, CSS files, and `vercel.json` rewrite rules.
+- `back/` holds the Express server (`server.js`), API routes and helpers (`src/`), Prisma schema and migrations (`prisma/`), and Jest unit tests (`src/lib/__tests__/`).
+- Root `package.json` has `concurrently` helper scripts, and `authorize-drive.js` is the one-time OAuth setup script for Google Drive uploads.
 
-### Backend (`back/.env`)
+## Environment Setup
 
-```bash
-cp back/.env.example back/.env
-```
+Copy the example env files before running anything:
 
-Then open `back/.env` and fill in:
-- `DATABASE_URL` — Transaction Pooler connection string from Supabase Dashboard → Settings → Database
-- `DIRECT_URL` — Direct connection string (required for Prisma migrations)
-- `SUPABASE_URL` — Your Supabase project URL
-- `SUPABASE_ANON_KEY` — Found in Supabase Dashboard → Settings → API
-- `SUPABASE_SERVICE_ROLE_KEY` — Found in Supabase Dashboard → Settings → API (**keep secret**)
-- `GOOGLE_DRIVE_FOLDER_ID` — The ID of the Google Drive folder where images will be uploaded
+- Copy `back/.env.example` to `back/.env` and fill in your Supabase database URLs (`DATABASE_URL` and `DIRECT_URL`), Supabase project keys, and Google Drive folder ID.
+- Copy `front/.env.example` to `front/.env` and fill in your `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, and `VITE_API_URL` (`http://localhost:7171` for local dev).
 
-### Frontend (`front/.env`)
+For image uploads, you also need a `token.json` file for Google Drive. Put your Google OAuth `credentials.json` in the project root and run `node authorize-drive.js` once to generate `token.json` (or use `back/authorize.js` with `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `back/.env`). Do not commit `.env`, `credentials.json`, or `token.json`.
 
-```bash
-cp front/.env.example front/.env
-```
+## Running Locally
 
-Then fill in:
-- `VITE_SUPABASE_URL` — Same as backend `SUPABASE_URL`
-- `VITE_SUPABASE_ANON_KEY` — Same as backend `SUPABASE_ANON_KEY`
-- `VITE_API_URL` — Leave as `http://localhost:7171` for local development
+You can run the backend and frontend in two separate terminals:
 
-### Google Drive Authorization (one-time setup)
+1. Start the backend:
+   - `cd back`
+   - `npm install`
+   - `npm run prisma:migrate` (first time, or after schema changes)
+   - `npm run dev` (runs `nodemon server.js` on port `7171` by default, or `node server.js` without nodemon)
+2. Start the frontend:
+   - `cd front`
+   - `npm install`
+   - `npm run dev` (starts Vite at `http://localhost:5173` and proxies `/api` requests to the backend)
 
-Image uploads use Google Drive via OAuth. After setting up your Google Cloud project:
+If you prefer running both from the repo root, `npm run install:all` installs dependencies in both folders and `npm run dev` starts both servers together. To run the backend unit tests, run `npm test` inside `back/`.
 
-1. Download your OAuth client credentials JSON from Google Cloud Console.
-2. Rename it to `credentials.json` and place it in the **project root**.
-3. Run the authorization script once:
-   ```bash
-   node authorize-drive.js
-   ```
-4. This creates `token.json` in the project root. **Both `credentials.json` and `token.json` are gitignored** — never commit them.
+## Deployment
 
----
+The frontend in `front/` is deployed on Vercel. Its `front/vercel.json` file rewrites `/api/*` requests to the Render backend URL and falls back to `/index.html` for client-side routes.
 
-## 🚀 Running the App
+The backend in `back/` is deployed on Render. Render sets `PORT` automatically, runs `postinstall` (`prisma generate`), and starts the Express server (`node server.js`). Extra allowed frontend origins can be passed through the `FRONTEND_URL` env variable if needed.
 
-Install dependencies for both workspaces:
+## Known Issues and Things to Add
 
-```bash
-npm run install:all
-```
-
-Then run the database migration (first time only):
-
-```bash
-npm --prefix back run prisma:migrate
-```
-
-Start both dev servers concurrently from the project root:
-
-```bash
-npm run dev
-```
-
-This starts:
-- **Backend**: Express + Nodemon → `http://localhost:7171`
-- **Frontend**: Vite → `http://localhost:5173`
-
-Output logs are color-coded: `[BACKEND]` and `[FRONTEND]`. Press `Ctrl + C` to stop both.
-
----
-
-## 🛠 Available Scripts
-
-From the project root:
-
-| Command | Description |
-|---|---|
-| `npm run dev` | Run backend and frontend concurrently |
-| `npm run dev:back` | Run only the backend |
-| `npm run dev:front` | Run only the frontend |
-| `npm run build:front` | Build the frontend for production |
-| `npm run install:all` | Install dependencies for both `back` and `front` |
-
-From `back/`:
-
-| Command | Description |
-|---|---|
-| `npm run prisma:generate` | Regenerate the Prisma client |
-| `npm run prisma:migrate` | Run pending migrations |
-| `npm run prisma:push` | Push schema changes (dev only) |
-| `npm run prisma:studio` | Open Prisma Studio |
-| `npm run prisma:seed` | Seed the database |
-| `npm test` | Run Jest tests |
-
----
-
-## 🔒 Security Notes
-
-- **Never commit** `.env`, `credentials.json`, or `token.json` — they are gitignored.
-- The `back/prisma/client/` directory is generated automatically by `prisma generate` — it is gitignored and should not be committed.
-- The `SUPABASE_SERVICE_ROLE_KEY` bypasses all Row Level Security policies. Keep it server-side only.
+- Only Meneses Campus is listed right now (`front/src/lib/listing.js`), so support for other BulSU campuses still needs to be added.
+- `front/vercel.json` points directly to the Render backend URL in its rewrite rule, so it has to be updated manually if the backend URL changes.
+- Notifications and request counters poll the backend every 30 seconds instead of using live WebSockets.
+- Google Drive image uploads rely on an OAuth `token.json` file, which needs to be re-authorized if the token expires or is revoked.
+- Automated tests only cover parts of the backend (`back/src/lib/__tests__/`); there are no automated frontend tests yet.

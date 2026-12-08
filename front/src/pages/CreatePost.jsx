@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { ClipboardList, Store, Check, Calendar, Clock, MapPin } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Calendar, Check, ClipboardList, Clock, Eye, Loader2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { getMyListings, getListing, getListingAvailability, upsertListing, removeListing, setListingStatus, uploadImages, notifyListingsUpdated } from '../lib/api';
 import { BTN, priceText, formatPeso, CATS, CAMPUSES, COLLEGES, CONDITIONS, TYPES, filterUserListings } from '../lib/listing';
+import ListingDetailsCard from '../components/ListingDetailsCard';
+import SuccessModal from '../components/SuccessModal';
 
 const CATEGORIES = CATS.filter((c) => c !== 'All');
 const BLANK = {
@@ -67,7 +69,9 @@ export default function CreatePost() {
   const [toast, setToast] = useState('');
   const [over, setOver] = useState(false);
   const [uploading, setUploading] = useState(false);
-  const [successDialog, setSuccessDialog] = useState(false);
+  const [step, setStep] = useState('form'); // 'form' | 'review'
+  const [submitError, setSubmitError] = useState('');
+  const [successModal, setSuccessModal] = useState(null); // { isEdit: boolean, listingId: number|string|null }
   const [editError, setEditError] = useState(null); // error when loading a listing for edit
 
   // Meetup Schedule Fields
@@ -78,6 +82,8 @@ export default function CreatePost() {
 
   const fileRef = useRef(null);
   const timer = useRef(null);
+  const submitLockRef = useRef(false);
+  const uploadedFileCacheRef = useRef(new WeakMap());
 
   const urls = useMemo(() => files.map((x) => URL.createObjectURL(x)), [files]);
   useEffect(() => () => urls.forEach(URL.revokeObjectURL), [urls]);
@@ -100,6 +106,8 @@ export default function CreatePost() {
 
   const loadListingDetails = async (item) => {
     setEditingId(item.id);
+    setStep('form');
+    setSubmitError('');
     setF({
       title: item.title,
       category: item.category || CATEGORIES[0],
@@ -175,7 +183,13 @@ export default function CreatePost() {
 
   const field = (k) => ({
     value: f[k],
-    onChange: (e) => setF({ ...f, [k]: e.target.value })
+    onChange: (e) => {
+      const val = e.target.value;
+      setF((prev) => ({ ...prev, [k]: val }));
+      if (bad[k]) {
+        setBad((prev) => ({ ...prev, [k]: false }));
+      }
+    }
   });
 
   const handlePriceChange = (e) => {
@@ -238,21 +252,23 @@ export default function CreatePost() {
 
   const validate = (publish) => {
     const locTrimmed = preferredLocation.trim();
-    const locInvalid = locTrimmed.length > 0 && locTrimmed.length < 3;
+    const locInvalid = locTrimmed.length > 0 && (locTrimmed.length < 3 || locTrimmed.length > 100);
     const timeInvalid = endTime <= startTime;
     const numPrice = Number(String(f.price).replace(/,/g, ''));
+    const totalImages = files.length + existingImages.length;
 
     const b = {
       title: f.title.trim().length < (publish ? 5 : 1),
+      category: publish && (!f.category || !CATEGORIES.includes(f.category)),
       price: publish && type === 'For Sale' && !(numPrice > 0),
-      photo: publish && files.length === 0 && existingImages.length === 0,
+      photo: publish && totalImages !== 1,
       preferredLocation: locInvalid,
       timeWindow: timeInvalid,
     };
     setBad(b);
 
     if (locInvalid) {
-      say('Preferred meetup place must be at least 3 characters.');
+      say('Preferred meetup place must be between 3 and 100 characters.');
       return false;
     }
     if (timeInvalid) {
@@ -274,66 +290,105 @@ export default function CreatePost() {
     setEndTime('17:00');
     setPreferredLocation('');
     setEditingId(null);
+    setStep('form');
+    setSubmitError('');
+  };
+
+  const handleReviewListing = (e) => {
+    e.preventDefault();
+    if (!validate(true)) {
+      say('Please complete the required fields marked in red.');
+      return;
+    }
+    setSubmitError('');
+    setStep('review');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const submit = async (status) => {
+    if (submitLockRef.current || uploading || successModal) return;
+
     if (!validate(status === 'active')) {
       return say('Please complete the required fields marked in red.');
     }
 
+    submitLockRef.current = true;
     setUploading(true);
-    let uploadedUrls = [];
-    if (files.length > 0) {
-      try {
-        uploadedUrls = await uploadImages(files);
-      } catch (err) {
-        setUploading(false);
-        return say(err.message || 'Failed to upload photo to Google Drive. Please try again.');
+    setSubmitError('');
+
+    try {
+      let uploadedUrls = [];
+      if (files.length > 0) {
+        const selectedFile = files[0];
+        const cachedUrl = uploadedFileCacheRef.current.get(selectedFile);
+        if (cachedUrl) {
+          uploadedUrls = [cachedUrl];
+        } else {
+          uploadedUrls = await uploadImages(files);
+          if (uploadedUrls[0]) {
+            uploadedFileCacheRef.current.set(selectedFile, uploadedUrls[0]);
+          }
+        }
       }
+
+      const combinedImages = files.length > 0 ? uploadedUrls.slice(0, 1) : existingImages.slice(0, 1);
+
+      const item = {
+        ...(editingId ? { id: Number(editingId) } : {}),
+        status,
+        title: f.title.trim(),
+        category: f.category,
+        college: f.college,
+        campus: f.campus || user?.campus || 'Meneses Campus',
+        condition: f.condition,
+        description: f.desc.trim(),
+        type,
+        price: type === 'Giveaway' ? 0 : Number(String(f.price).replace(/,/g, '')) || 0,
+        images: combinedImages.length > 0 ? combinedImages : [],
+        preferredLocation: preferredLocation.trim() || null,
+        schedule: selectedDays.length > 0 ? {
+          days: selectedDays,
+          startTime,
+          endTime,
+        } : null,
+        seller: user?.name || 'Juan Dela Cruz',
+        createdAt: new Date().toISOString()
+      };
+
+      const wasEditing = !!editingId;
+      const result = await upsertListing(item);
+      if (!result?.ok) {
+        const errMsg = result?.error || 'Failed to save listing. Please check your connection and try again.';
+        setSubmitError(errMsg);
+        say(errMsg);
+        return;
+      }
+
+      notifyListingsUpdated(); // refresh Marketplace, Profile, MyListings without manual reload
+
+      if (status === 'draft') {
+        reset();
+        await refresh();
+        say('Draft saved to My Listings.');
+        return;
+      }
+
+      const savedId = result?.data?.id ?? (wasEditing ? editingId : null);
+      setSuccessModal({ isEdit: wasEditing, listingId: savedId });
+    } catch (err) {
+      const errMsg = err?.message || 'Failed to upload photo or save listing. Please try again.';
+      setSubmitError(errMsg);
+      say(errMsg);
+    } finally {
+      submitLockRef.current = false;
+      setUploading(false);
     }
+  };
 
-    const combinedImages = files.length > 0 ? uploadedUrls.slice(0, 1) : existingImages.slice(0, 1);
-
-    const item = {
-      ...(editingId ? { id: Number(editingId) } : {}),
-      status,
-      title: f.title.trim(),
-      category: f.category,
-      college: f.college,
-      campus: f.campus || user?.campus || 'Meneses Campus',
-      condition: f.condition,
-      description: f.desc.trim(),
-      type,
-      price: type === 'Giveaway' ? 0 : Number(String(f.price).replace(/,/g, '')) || 0,
-      images: combinedImages.length > 0 ? combinedImages : [],
-      preferredLocation: preferredLocation.trim() || null,
-      schedule: selectedDays.length > 0 ? {
-        days: selectedDays,
-        startTime,
-        endTime,
-      } : null,
-      seller: user?.name || 'Juan Dela Cruz',
-      createdAt: new Date().toISOString()
-    };
-
-    const wasEditing = !!editingId;
-    const result = await upsertListing(item);
-    setUploading(false);
-    if (!result?.ok) {
-      return say(result?.error || 'Failed to save listing. Please check connection and try again.');
-    }
-
+  const leaveSuccessModal = (targetPath) => {
+    setSuccessModal(null);
     reset();
-    notifyListingsUpdated(); // refresh Marketplace, Profile, MyListings without manual reload
-    await refresh();
-
-    if (wasEditing) {
-      // After a successful edit, go straight to My Listings
-      nav('/my-listings');
-      return;
-    }
-
-    setSuccessDialog(true);
+    nav(targetPath);
   };
 
   const act = async (p, a) => {
@@ -354,6 +409,19 @@ export default function CreatePost() {
   };
 
   const previewImage = urls[0] || existingImages[0];
+  const reviewPreviewItem = {
+    title: f.title.trim(),
+    category: f.category,
+    college: f.college,
+    campus: f.campus || user?.campus || 'Meneses Campus',
+    condition: f.condition,
+    description: f.desc.trim(),
+    type,
+    price: type === 'Giveaway' ? 0 : Number(String(f.price).replace(/,/g, '')) || 0,
+    images: previewImage ? [previewImage] : [],
+    preferredLocation: preferredLocation.trim() || null,
+    seller: user?.name || 'Juan Dela Cruz',
+  };
 
   // Show a blocking error when the edit target can't be loaded
   if (editId && editError) {
@@ -385,14 +453,98 @@ export default function CreatePost() {
   return (
     <div className="cp">
       <div className="cp-head">
-        <div className="cp-crumbs">Marketplace &rsaquo; {editId ? 'Edit Listing' : 'Create Listing'}</div>
+        <div className="cp-crumbs">
+          Marketplace &rsaquo; {editId ? 'Edit Listing' : 'Create Listing'}
+          {step === 'review' && <> &rsaquo; Review</>}
+        </div>
         <span className="campus-badge">BULSU STUDENT MARKETPLACE</span>
-        <h1>{editingId ? 'Edit Campus Listing' : 'Create a Campus Listing'}</h1>
-        <p>Offer or sell textbooks, laboratory uniforms, scientific gear, or academic services with fellow BulSUans.</p>
+        <h1>
+          {step === 'review'
+            ? (editingId ? 'Review Changes Before Saving' : 'Review Listing Before Publishing')
+            : (editingId ? 'Edit Campus Listing' : 'Create a Campus Listing')}
+        </h1>
+        <p>
+          {step === 'review'
+            ? (editingId
+                ? 'Double-check how your updated listing will look to buyers before saving changes.'
+                : 'Preview how fellow BulSUans will see your listing before it goes live.')
+            : 'Offer or sell textbooks, laboratory uniforms, scientific gear, or academic services with fellow BulSUans.'}
+        </p>
+
+        <div className="cp-steps" aria-label="Listing creation progress">
+          <div className={'cp-step' + (step === 'form' ? ' active' : ' done')}>
+            <span className="cp-step-badge">{step === 'review' ? <Check size={12} /> : '1'}</span>
+            <span>Listing Details</span>
+          </div>
+          <span className="cp-step-divider" aria-hidden="true" />
+          <div className={'cp-step' + (step === 'review' ? ' active' : '')}>
+            <span className="cp-step-badge">2</span>
+            <span>{editingId ? 'Review & Save' : 'Review & Publish'}</span>
+          </div>
+        </div>
       </div>
 
+      {step === 'review' ? (
+        <div className="cp-review-wrap">
+          <div className="cp-review-banner">
+            <Eye size={16} color="#8b1023" style={{ flexShrink: 0 }} />
+            <span>
+              {editingId
+                ? 'This is how buyers will see your updated listing. No changes are saved until you click Save Changes.'
+                : 'This is how buyers will see your listing. Your photo and details are not uploaded or published until you confirm.'}
+            </span>
+          </div>
+
+          <ListingDetailsCard
+            listing={reviewPreviewItem}
+            sellerName={user?.name || 'Juan Dela Cruz'}
+            meetupScheduleText={scheduleSummary}
+          />
+
+          {submitError && (
+            <div className="cp-review-error" role="alert">
+              <AlertCircle size={18} style={{ flexShrink: 0, marginTop: 1 }} />
+              <div>
+                <strong>{editingId ? 'Could not save changes' : 'Could not publish listing'}</strong>
+                <p>{submitError}</p>
+              </div>
+            </div>
+          )}
+
+          <div className="cp-review-actions">
+            <button
+              type="button"
+              className="cp-btn ghost cp-review-btn"
+              disabled={uploading || Boolean(successModal)}
+              onClick={() => {
+                setSubmitError('');
+                setStep('form');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+            >
+              <ArrowLeft size={15} />
+              <span>Back to Edit</span>
+            </button>
+            <button
+              type="button"
+              className="cp-btn primary cp-review-btn"
+              disabled={uploading || Boolean(successModal)}
+              onClick={() => submit('active')}
+            >
+              {uploading ? (
+                <>
+                  <Loader2 size={16} className="animate-spin" />
+                  <span>{editingId ? 'Saving Changes...' : 'Publishing...'}</span>
+                </>
+              ) : (
+                <span>{editingId ? 'Save Changes' : 'Publish Listing'}</span>
+              )}
+            </button>
+          </div>
+        </div>
+      ) : (
       <div className="cp-grid">
-        <form noValidate onSubmit={(e) => { e.preventDefault(); submit('active'); }}>
+        <form noValidate onSubmit={handleReviewListing}>
           {/* Section 1: Photos */}
           <section className={'cp-card' + (bad.photo ? ' invalid' : '')}>
             <h2><span className="cp-num">1</span> Photo &amp; Proof of Item</h2>
@@ -469,11 +621,12 @@ export default function CreatePost() {
             </div>
 
             <div className="cp-row">
-              <div className="cp-field">
+              <div className={'cp-field' + (bad.category ? ' invalid' : '')}>
                 <label htmlFor="category">Category *</label>
                 <select id="category" {...field('category')}>
                   {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
                 </select>
+                <div className="cp-err">Select a listing category.</div>
               </div>
               <div className="cp-field">
                 <label htmlFor="campus">Campus *</label>
@@ -585,7 +738,7 @@ export default function CreatePost() {
             </div>
 
             {/* Available Time Window */}
-            <div className="cp-row">
+            <div className={'cp-row' + (bad.timeWindow ? ' invalid' : '')}>
               <div className="cp-field">
                 <label htmlFor="sched-start">Available Start Time</label>
                 <select
@@ -600,6 +753,7 @@ export default function CreatePost() {
                         setEndTime(TIME_OPTIONS[nextIdx + 1].value);
                       }
                     }
+                    if (bad.timeWindow) setBad((prev) => ({ ...prev, timeWindow: false }));
                   }}
                 >
                   {TIME_OPTIONS.filter((o) => o.value !== '17:00').map((o) => (
@@ -615,7 +769,10 @@ export default function CreatePost() {
                 <select
                   id="sched-end"
                   value={endTime}
-                  onChange={(e) => setEndTime(e.target.value)}
+                  onChange={(e) => {
+                    setEndTime(e.target.value);
+                    if (bad.timeWindow) setBad((prev) => ({ ...prev, timeWindow: false }));
+                  }}
                 >
                   {TIME_OPTIONS.filter((o) => o.value > startTime).map((o) => (
                     <option key={o.value} value={o.value}>
@@ -623,11 +780,12 @@ export default function CreatePost() {
                     </option>
                   ))}
                 </select>
+                <div className="cp-err">End time must be after start time.</div>
               </div>
             </div>
 
             {/* Preferred Meetup Place */}
-            <div className="cp-field" style={{ marginTop: 12 }}>
+            <div className={'cp-field' + (bad.preferredLocation ? ' invalid' : '')} style={{ marginTop: 12 }}>
               <label htmlFor="preferredLocation" style={{ display: 'flex', justifyContent: 'space-between' }}>
                 <span>Preferred Meetup Place (Optional)</span>
                 <span style={{ fontSize: 12, color: '#64748b' }}>{preferredLocation.length} / 100</span>
@@ -637,8 +795,12 @@ export default function CreatePost() {
                 maxLength={100}
                 placeholder="e.g. Meneses Gazebo"
                 value={preferredLocation}
-                onChange={(e) => setPreferredLocation(e.target.value)}
+                onChange={(e) => {
+                  setPreferredLocation(e.target.value);
+                  if (bad.preferredLocation) setBad((prev) => ({ ...prev, preferredLocation: false }));
+                }}
               />
+              <div className="cp-err">Preferred meetup place must be between 3 and 100 characters.</div>
               <small style={{ color: '#64748b', fontSize: 12, marginTop: 4, display: 'block' }}>
                 All trades are conducted on-campus.
               </small>
@@ -672,10 +834,10 @@ export default function CreatePost() {
               </button>
             )}
             <button type="button" className="cp-btn ghost" onClick={() => submit('draft')} disabled={uploading}>
-              Save Draft
+              {uploading ? 'Saving...' : 'Save Draft'}
             </button>
             <button type="submit" className="cp-btn primary" disabled={uploading}>
-              {uploading ? 'Uploading...' : editingId ? 'Update Listing' : 'Publish Listing'}
+              Review Listing
             </button>
           </div>
         </form>
@@ -754,41 +916,28 @@ export default function CreatePost() {
           </div>
         </section>
       </div>
+      )}
 
-      {/* Success Dialog Modal */}
-      {successDialog && (
-        <div className="modal-backdrop">
-          <div className="modal-card" style={{ maxWidth: 440, textAlign: 'center' }}>
-            <div className="modal-body" style={{ padding: '32px 24px' }}>
-              <div className="empty-state-icon" style={{ background: '#dcfce7', color: '#16a34a', margin: '0 auto 16px' }}>
-                <i className="fa-solid fa-check"></i>
-              </div>
-              <h3 style={{ fontSize: 20, color: '#0f172a', marginBottom: 8 }}>
-                Listing Published!
-              </h3>
-              <p style={{ color: '#64748b', fontSize: 14, marginBottom: 24, lineHeight: 1.5 }}>
-                Your listing is now live in the <strong>Marketplace</strong> and saved to <strong>My Listings</strong>. Fellow BulSUans can now view and request trades.
-              </p>
-              <div style={{ display: 'flex', gap: 10, justifyContent: 'center' }}>
-                <button
-                  type="button"
-                  className="btn-outline"
-                  onClick={() => { setSuccessDialog(false); nav('/my-listings'); }}
-                >
-                  Go to My Listings
-                </button>
-                <button
-                  type="button"
-                  className="btn-primary"
-                  onClick={() => { setSuccessDialog(false); nav('/marketplace'); }}
-                >
-                  <Store size={16} />
-                  <span>View in Marketplace</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+      {successModal && (
+        <SuccessModal
+          title={successModal.isEdit ? 'Listing Updated!' : 'Listing Published!'}
+          message={
+            successModal.isEdit
+              ? 'Your changes have been saved.'
+              : 'Your listing is now live on the marketplace.'
+          }
+          primaryLabel="Go to My Listings"
+          secondaryLabel="View in Marketplace"
+          onPrimary={() => leaveSuccessModal('/my-listings')}
+          onSecondary={() =>
+            leaveSuccessModal(
+              successModal.listingId
+                ? `/listing/${successModal.listingId}`
+                : '/marketplace'
+            )
+          }
+          onClose={() => leaveSuccessModal('/my-listings')}
+        />
       )}
 
       {/* Toast Notification */}

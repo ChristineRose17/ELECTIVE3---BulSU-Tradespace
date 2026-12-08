@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo } from 'react';
+import { useEffect, useState, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Plus, SquarePen } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -11,6 +11,7 @@ export default function MyListings() {
   const [allListings, setAllListings] = useState([]);
   const [activeTab, setActiveTab] = useState('all'); // 'all' | 'active' | 'sold' | 'draft'
   const [toast, setToast] = useState('');
+  const toastTimerRef = useRef(null);
 
   // Modals
   const [viewItem, setViewItem] = useState(null);
@@ -32,12 +33,16 @@ export default function MyListings() {
     refresh();
     const handleUpdate = () => refresh();
     window.addEventListener('tradespace:listings-updated', handleUpdate);
-    return () => window.removeEventListener('tradespace:listings-updated', handleUpdate);
+    return () => {
+      window.removeEventListener('tradespace:listings-updated', handleUpdate);
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
   }, []);
 
   const say = (msg) => {
     setToast(msg);
-    setTimeout(() => setToast(''), 3000);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToast(''), 4000);
   };
 
   // Listings created by current user using shared filter

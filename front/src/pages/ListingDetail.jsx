@@ -4,19 +4,13 @@ import {
   ArrowLeft,
   AlertCircle,
   Heart,
-  MapPin,
-  User,
-  ShieldCheck,
-  PackageOpen,
   Loader2,
-  Calendar,
-  Building2,
-  Tag
 } from 'lucide-react';
 import { getListing, getSavedListingIds, toggleSaveListing } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
-import { priceText, BTN } from '../lib/listing';
+import { BTN } from '../lib/listing';
 import TradeRequestModal from '../components/TradeRequestModal';
+import ListingDetailsCard from '../components/ListingDetailsCard';
 
 export default function ListingDetail() {
   const { id } = useParams();
@@ -197,237 +191,65 @@ export default function ListingDetail() {
       )}
 
       {/* Main Item Card Layout */}
-      <div
-        className="card"
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'minmax(300px, 420px) 1fr',
-          gap: 32,
-          padding: 28,
-          borderRadius: 16,
-          background: '#ffffff',
-          boxShadow: '0 4px 20px rgba(0,0,0,0.06)',
-        }}
-      >
-        {/* Left Column: Image */}
-        <div>
-          <div
-            style={{
-              width: '100%',
-              height: 380,
-              borderRadius: 12,
-              overflow: 'hidden',
-              background: '#f1f5f9',
-              position: 'relative',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            {listing.images?.[0] ? (
-              <img
-                src={listing.images[0]}
-                alt={listing.title}
-                style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-              />
-            ) : (
-              <div style={{ textAlign: 'center', color: '#94a3b8' }}>
-                <PackageOpen size={48} style={{ margin: '0 auto 8px auto', display: 'block' }} />
-                <span>No image provided</span>
-              </div>
-            )}
-            {listing.type === 'Giveaway' && (
-              <span className="type-badge giveaway" style={{ top: 14, left: 14 }}>
-                Free Item
-              </span>
-            )}
-            {isReserved && !isSold && (
-              <div
-                style={{
-                  position: 'absolute',
-                  inset: 0,
-                  background: 'rgba(156, 163, 175, 0.78)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
+      <ListingDetailsCard
+        listing={listing}
+        sellerName={sellerName}
+        isSold={isSold}
+        isReserved={isReserved}
+        actions={
+          isSold ? (
+            <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="btn-outline"
+                disabled
+                style={{ opacity: 0.7, cursor: 'not-allowed', background: '#f1f5f9' }}
               >
-                <span
-                  style={{
-                    color: '#111827',
-                    fontWeight: 900,
-                    letterSpacing: 2,
-                    fontSize: 16,
-                    textTransform: 'uppercase',
-                  }}
-                >
-                  RESERVED
-                </span>
-              </div>
-            )}
-            {isSold && (
-              <div
-                style={{
-                  position: 'absolute',
-                  inset: 0,
-                  background: 'rgba(15, 23, 42, 0.65)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
+                This item is no longer available
+              </button>
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={() => nav('/marketplace')}
               >
-                <span
-                  style={{
-                    background: '#e11d48',
-                    color: '#ffffff',
-                    padding: '8px 24px',
-                    borderRadius: 24,
-                    fontWeight: 900,
-                    letterSpacing: 2,
-                    fontSize: 16,
-                  }}
-                >
-                  SOLD OUT
-                </span>
-              </div>
-            )}
-          </div>
-
-          {/* Safety badge */}
-          <div className="tr-safety-note" style={{ marginTop: 14 }}>
-            <ShieldCheck size={16} color="#15803d" />
-            <span>All trades are conducted on-campus for student safety and verification.</span>
-          </div>
-        </div>
-
-        {/* Right Column: Information & Actions */}
-        <div style={{ display: 'flex', flexDirection: 'column' }}>
-          {/* Tags row */}
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 12, flexWrap: 'wrap' }}>
-            <span className="campus-badge">{listing.category}</span>
-            <span className="product-condition-tag">{listing.condition || listing.type}</span>
-            <span className="tr-item-type-chip">{listing.type}</span>
-          </div>
-
-          <h1 style={{ fontSize: 24, fontWeight: 900, color: '#0f172a', margin: '0 0 12px 0' }}>
-            {listing.title}
-          </h1>
-
-          {/* Price display */}
-          <div style={{ marginBottom: 16 }}>
-            <span
-              style={{
-                fontSize: 28,
-                fontWeight: 900,
-                color: listing.type === 'Giveaway' ? '#059669' : '#8b1023',
-              }}
+                Browse Available Items
+              </button>
+            </div>
+          ) : isOwnItem ? (
+            <button
+              type="button"
+              className="btn-primary"
+              onClick={() => nav('/my-listings')}
+              style={{ padding: '12px 24px', fontSize: 14 }}
             >
-              {listing.type === 'Giveaway' ? 'Free Giveaway' : priceText(listing.type, listing.price)}
-            </span>
-          </div>
-
-          {/* Description */}
-          <div style={{ marginBottom: 20 }}>
-            <h4 style={{ fontSize: 13, textTransform: 'uppercase', color: '#64748b', fontWeight: 800, margin: '0 0 6px 0' }}>
-              Description
-            </h4>
-            <p style={{ fontSize: 14, color: '#334155', lineHeight: 1.6, margin: 0, whiteSpace: 'pre-wrap' }}>
-              {listing.description || 'No additional description provided.'}
-            </p>
-          </div>
-
-          {/* Item Details Box */}
-          <div
-            style={{
-              background: '#f8fafc',
-              border: '1px solid #e2e8f0',
-              borderRadius: 12,
-              padding: 16,
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 10,
-              fontSize: 13,
-              color: '#475569',
-              marginBottom: 24,
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <User size={15} className="seller-icon" />
-              <span>Seller: <strong>{sellerName}</strong></span>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <Building2 size={15} />
-              <span>College: <strong>{listing.college || 'General BulSU'}</strong></span>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <MapPin size={15} />
-              <span>Campus: <strong>{listing.campus || 'Meneses Campus'}</strong></span>
-            </div>
-            {listing.preferredLocation && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <MapPin size={15} color="#8b1023" />
-                <span>Preferred Meetup Place: <strong>{listing.preferredLocation}</strong></span>
-              </div>
-            )}
-          </div>
-
-          {/* Action Row */}
-          <div style={{ marginTop: 'auto', paddingTop: 16 }}>
-            {isSold ? (
-              /* SOLD State: show friendly no-longer-available indicator instead of request button */
-              <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
-                <button
-                  type="button"
-                  className="btn-outline"
-                  disabled
-                  style={{ opacity: 0.7, cursor: 'not-allowed', background: '#f1f5f9' }}
-                >
-                  This item is no longer available
-                </button>
-                <button
-                  type="button"
-                  className="btn-primary"
-                  onClick={() => nav('/marketplace')}
-                >
-                  Browse Available Items
-                </button>
-              </div>
-            ) : isOwnItem ? (
-              <button
-                type="button"
-                className="btn-primary"
-                onClick={() => nav('/my-listings')}
-                style={{ padding: '12px 24px', fontSize: 14 }}
-              >
-                Manage in My Listings
-              </button>
-            ) : !user ? (
-              <button
-                type="button"
-                className="btn-primary"
-                onClick={() => nav('/login')}
-                style={{ padding: '12px 24px', fontSize: 14 }}
-              >
-                Log In to Request Meetup
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="btn-primary"
-                disabled={isReserved}
-                onClick={() => setTradeModalOpen(true)}
-                style={{ padding: '12px 24px', fontSize: 14 }}
-              >
-                {isReserved
-                  ? 'Reserved for Meetup'
-                  : listing.type === 'Giveaway'
-                  ? 'Claim Free Item'
-                  : (BTN[listing.type] || 'Schedule Meetup & Request')}
-              </button>
-            )}
-          </div>
-        </div>
-      </div>
+              Manage in My Listings
+            </button>
+          ) : !user ? (
+            <button
+              type="button"
+              className="btn-primary"
+              onClick={() => nav('/login')}
+              style={{ padding: '12px 24px', fontSize: 14 }}
+            >
+              Log In to Request Meetup
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="btn-primary"
+              disabled={isReserved}
+              onClick={() => setTradeModalOpen(true)}
+              style={{ padding: '12px 24px', fontSize: 14 }}
+            >
+              {isReserved
+                ? 'Reserved for Meetup'
+                : listing.type === 'Giveaway'
+                ? 'Claim Free Item'
+                : (BTN[listing.type] || 'Schedule Meetup & Request')}
+            </button>
+          )
+        }
+      />
 
       {/* Trade Request Scheduling Modal */}
       {tradeModalOpen && (

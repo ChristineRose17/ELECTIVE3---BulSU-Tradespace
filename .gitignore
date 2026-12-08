@@ -11,6 +11,11 @@ node_modules/
 
 # ─── Environment / Secrets (NEVER commit these) ───────────────────────────────
 .env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
 .env.local
 .env.development.local
 .env.test.local
@@ -18,11 +23,17 @@ node_modules/
 back/.env
 front/.env
 credentials.json
+*credentials*.json
+client_secret*.json
 token.json
 authorize.js
 back/credentials.json
 back/token.json
 back/authorize.js
+**/credentials.json
+**/*credentials*.json
+**/client_secret*.json
+**/token.json
 
 # ─── Build Outputs ────────────────────────────────────────────────────────────
 dist/

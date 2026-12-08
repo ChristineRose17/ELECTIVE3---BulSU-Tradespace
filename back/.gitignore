@@ -1,7 +1,11 @@
 node_modules/
 dist/
 .env
+.env.*
+!.env.example
 credentials.json
+*credentials*.json
+client_secret*.json
 token.json
 authorize.js
 prisma/client/
